@@ -71,3 +71,31 @@ VALUES
 (3, 'ICICI Lombard', 'Complete Health Plan', 400000,
  'Rohan Singh', 'IC3003', '2026-06-01', '2027-05-31',
  0, 400000);
+
+-- SAMPLE DATA: USERS
+
+INSERT INTO Users (full_name, email, password_hash)
+VALUES
+('Aarav Sharma', 'aarav@example.com', 'demo_hash_aarav'),
+('Diya Patel', 'diya@example.com', 'demo_hash_diya'),
+('Rohan Singh', 'rohan@example.com', 'demo_hash_rohan');
+
+
+-- SAMPLE DATA: USER PROFILES
+
+INSERT INTO User_Profile
+(user_id, date_of_birth, gender, phone_number, location,
+ height_cm, weight_kg, blood_group, allergies, chronic_conditions,
+ current_medications, past_illnesses, other_notes)
+VALUES
+(1, '2005-04-12', 'Male', '9876501234', 'Jaipur',
+ 172.50, 68.00, 'B+', 'Peanuts', 'None',
+ 'None', 'Chickenpox', 'Fictional sample profile'),
+
+(2, '2006-09-23', 'Female', '9876505678', 'Pune',
+ 160.00, 54.50, 'O+', 'None', 'Asthma',
+ 'Inhaler as prescribed', 'None', 'Fictional sample profile'),
+
+(3, '2004-02-18', 'Male', '9876509012', 'Delhi',
+ 175.00, 72.00, 'A+', 'Dust', 'None',
+ 'None', 'None', 'Fictional sample profile');

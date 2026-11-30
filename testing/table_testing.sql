@@ -185,3 +185,87 @@ INSERT INTO Insurance_Policies
 VALUES
 (999999, 'Test Insurance', 'Test Plan', 100000,
  'Test User', 'TEST999', 0, 100000);
+
+
+-- ==========================================
+-- USERS & USER PROFILES
+-- ==========================================
+
+USE MediLink;
+
+-- TEST 1: CHECK ALL TABLES
+SHOW TABLES;
+
+
+-- TEST 2: CHECK TABLE STRUCTURES
+DESCRIBE Users;
+DESCRIBE User_Profile;
+
+
+-- TEST 3: DISPLAY ALL USERS
+SELECT *
+FROM Users;
+
+
+-- TEST 4: DISPLAY ALL USER PROFILES
+SELECT *
+FROM User_Profile;
+
+
+-- TEST 5: JOIN USERS WITH THEIR PROFILES
+SELECT
+    U.user_id,
+    U.full_name,
+    U.email,
+    P.date_of_birth,
+    P.gender,
+    P.phone_number,
+    P.blood_group
+FROM Users U
+JOIN User_Profile P
+    ON U.user_id = P.user_id;
+
+
+-- TEST 6: CHECK THAT EACH USER HAS ONLY ONE PROFILE
+SELECT
+    user_id,
+    COUNT(*) AS profile_count
+FROM User_Profile
+GROUP BY user_id;
+
+
+-- TEST 7: TEST PROFILE UPDATE SAFELY
+START TRANSACTION;
+
+UPDATE User_Profile
+SET location = 'Test Location'
+WHERE user_id = 1;
+
+SELECT user_id, location
+FROM User_Profile
+WHERE user_id = 1;
+
+ROLLBACK;
+
+
+-- TEST 8: TEST DUPLICATE PROFILE FOR THE SAME USER
+-- EXPECTED RESULT: UNIQUE CONSTRAINT ERROR
+-- User ID 1 already has a profile
+
+INSERT INTO User_Profile (user_id)
+VALUES (1);
+
+
+-- TEST 9: TEST PROFILE WITH A NON-EXISTENT USER ID
+-- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
+
+INSERT INTO User_Profile (user_id)
+VALUES (999999);
+
+
+-- TEST 10: TEST DUPLICATE USER EMAIL
+-- EXPECTED RESULT: UNIQUE CONSTRAINT ERROR
+-- This email already belongs to an existing user
+
+INSERT INTO Users (full_name, email, password_hash)
+VALUES ('Test User', 'aarav@example.com', 'demo_hash_test');
