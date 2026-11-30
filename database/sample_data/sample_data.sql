@@ -30,3 +30,44 @@ VALUES
 
 (3, 'Dr. Simran Kaur', 'Dentist',
  '2026-12-15', '16:00:00', 'In-person', 'Cancelled');
+ -- SAMPLE DATA: MEDICATIONS
+
+INSERT INTO Medications
+(user_id, medicine_name, dosage, reminder_enabled)
+VALUES
+(1, 'Paracetamol', '500 mg', TRUE),
+(2, 'Vitamin D', '1000 IU', TRUE),
+(3, 'Cetirizine', '10 mg', FALSE),
+(1, 'Calcium', '500 mg', TRUE);
+
+
+-- SAMPLE DATA: MEDICATION DOSES
+
+INSERT INTO Medication_Doses
+(medication_id, dose_time)
+VALUES
+(1, '08:00:00'),
+(1, '20:00:00'),
+(2, '09:00:00'),
+(3, '21:00:00'),
+(4, '08:30:00');
+
+
+-- SAMPLE DATA: INSURANCE POLICIES
+
+INSERT INTO Insurance_Policies
+(user_id, provider_name, plan_name, coverage_amount,
+ policy_holder, policy_number, start_date, expiry_date,
+ claimed_amount, available_amount)
+VALUES
+(1, 'Star Health', 'Family Health Plan', 500000,
+ 'Aarav Sharma', 'SH1001', '2026-01-01', '2026-12-31',
+ 50000, 450000),
+
+(2, 'HDFC ERGO', 'Health Suraksha', 300000,
+ 'Priya Verma', 'HE2002', '2026-03-01', '2027-02-28',
+ 25000, 275000),
+
+(3, 'ICICI Lombard', 'Complete Health Plan', 400000,
+ 'Rohan Singh', 'IC3003', '2026-06-01', '2027-05-31',
+ 0, 400000);
