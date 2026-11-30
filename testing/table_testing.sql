@@ -88,6 +88,151 @@ VALUES
  '2026-12-15', '10:00:00', 'Online', 'Scheduled');
 
 -- ==========================================
+-- PROCEDURES AND TRIGGERS TESTING
+-- ==========================================
+
+USE MediLink;
+
+
+-- ==========================================
+-- 1. TESTING STORED PROCEDURE:
+-- GetUserAppointments
+-- ==========================================
+
+-- Purpose:
+-- To retrieve all appointments belonging
+-- to a particular user.
+
+-- Test Case 1: Retrieve appointments of user_id 1
+
+CALL GetUserAppointments(1);
+
+-- Expected Result:
+-- All appointments of user_id 1 should be displayed
+-- in chronological order.
+
+
+-- ==========================================
+-- 2. TESTING STORED PROCEDURE:
+-- CancelAppointment
+-- ==========================================
+
+-- Purpose:
+-- To cancel an appointment only if its status
+-- is currently 'Scheduled'.
+
+-- Test Case 1: Cancel a scheduled appointment
+
+-- First, check the current appointment status.
+SELECT appointment_id, status
+FROM Appointments
+WHERE appointment_id = 1;
+
+-- Cancel the appointment.
+CALL CancelAppointment(1);
+
+-- Verify that the status has changed to Cancelled.
+SELECT appointment_id, status
+FROM Appointments
+WHERE appointment_id = 1;
+
+-- Expected Result:
+-- The appointment status should become 'Cancelled'.
+
+
+-- Test Case 2: Try cancelling the same appointment again.
+
+CALL CancelAppointment(1);
+
+-- Expected Result:
+-- An error should be generated because
+-- only scheduled appointments can be cancelled.
+
+
+-- ==========================================
+-- 3. TESTING TRIGGER:
+-- ValidateAppointmentDate
+-- ==========================================
+
+-- Purpose:
+-- To prevent insertion of scheduled appointments
+-- with past dates or times.
+
+-- Test Case 1: Insert a past scheduled appointment.
+
+INSERT INTO Appointments
+(user_id, doctor_name, specialist, appointment_date,
+ appointment_time, appointment_type, status)
+VALUES
+(1, 'Dr. Test', 'Cardiologist',
+ '2020-01-01', '10:00:00', 'In-person', 'Scheduled');
+
+-- Expected Result:
+-- The trigger should reject the insertion
+-- and display the error:
+-- 'Scheduled appointments must be in the future'.
+
+
+-- Test Case 2: Insert a future scheduled appointment.
+
+INSERT INTO Appointments
+(user_id, doctor_name, specialist, appointment_date,
+ appointment_time, appointment_type, status)
+VALUES
+(1, 'Dr. Test', 'Cardiologist',
+ '2027-12-15', '10:00:00', 'In-person', 'Scheduled');
+
+-- Expected Result:
+-- The appointment should be inserted successfully.
+
+
+-- ==========================================
+-- 4. TESTING TRIGGER:
+-- ValidateAppointmentStatus
+-- ==========================================
+
+-- Purpose:
+-- To ensure that appointment status is updated
+-- only to permitted values.
+
+-- Test Case 1: Update status with a valid value.
+
+UPDATE Appointments
+SET status = 'Completed'
+WHERE appointment_id = 1;
+
+-- Expected Result:
+-- The update should execute successfully.
+
+
+-- Test Case 2: Update status with an invalid value.
+
+UPDATE Appointments
+SET status = 'Pending'
+WHERE appointment_id = 1;
+
+-- Expected Result:
+-- The trigger should reject the update
+-- and display the error:
+-- 'Invalid appointment status'.
+
+
+-- ==========================================
+-- 5. VERIFICATION QUERIES
+-- ==========================================
+
+-- Verify stored procedures.
+
+SHOW PROCEDURE STATUS
+WHERE Db = 'MediLink';
+
+-- Verify triggers.
+
+SHOW TRIGGERS FROM MediLink;
+
+
+
+-- ==========================================
 -- MEDICATIONS, MEDICATION DOSES & INSURANCE
 -- ==========================================
 
