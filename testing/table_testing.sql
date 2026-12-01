@@ -414,3 +414,26 @@ VALUES (999999);
 
 INSERT INTO Users (full_name, email, password_hash)
 VALUES ('Test User', 'aarav@example.com', 'demo_hash_test');
+
+-- ==========================================
+-- USERS & USER PROFILES: PROCEDURE TESTS
+-- ==========================================
+
+-- TEST: Retrieve a user's profile
+CALL GetUserProfile(1);
+
+
+-- TEST: Update profile contact details
+CALL UpdateUserProfileContact(1, '9876501234', 'Jaipur');
+
+SELECT user_id, phone_number, location
+FROM User_Profile
+WHERE user_id = 1;
+
+
+-- TEST: Trigger rejects invalid height
+-- EXPECTED: Error: Height must be greater than zero
+-- Use an existing user who does not have a profile yet.
+
+INSERT INTO User_Profile (user_id, height_cm)
+VALUES (4, 0);
