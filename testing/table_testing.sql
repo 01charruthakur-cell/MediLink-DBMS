@@ -1,4 +1,338 @@
 
+-- ============================================================
+--                 MEDILINK DATABASE TESTING
+-- ============================================================
+
+
+
+-- ############################################################
+-- MEMBER 1: USERS & USER PROFILES
+-- ############################################################
+
+
+-- ------------------------------------------------------------
+-- 1. TABLE STRUCTURE, DISPLAY AND FILTERING TESTS
+-- ------------------------------------------------------------
+
+-- ==========================================
+-- USERS & USER PROFILES
+-- ==========================================
+
+USE MediLink;
+
+-- TEST 1: CHECK ALL TABLES
+SHOW TABLES;
+
+
+-- TEST 2: CHECK TABLE STRUCTURES
+DESCRIBE Users;
+DESCRIBE User_Profile;
+
+
+-- TEST 3: DISPLAY ALL USERS
+SELECT *
+FROM Users;
+
+
+-- TEST 4: DISPLAY ALL USER PROFILES
+SELECT *
+FROM User_Profile;
+
+
+-- TEST 5: JOIN USERS WITH THEIR PROFILES
+SELECT
+    U.user_id,
+    U.full_name,
+    U.email,
+    P.date_of_birth,
+    P.gender,
+    P.phone_number,
+    P.blood_group
+FROM Users U
+JOIN User_Profile P
+    ON U.user_id = P.user_id;
+
+
+-- TEST 6: CHECK THAT EACH USER HAS ONLY ONE PROFILE
+SELECT
+    user_id,
+    COUNT(*) AS profile_count
+FROM User_Profile
+GROUP BY user_id;
+
+
+-- ------------------------------------------------------------
+-- 2. UPDATE AND CONSTRAINT TESTS
+-- ------------------------------------------------------------
+
+-- TEST 7: TEST PROFILE UPDATE SAFELY
+START TRANSACTION;
+
+UPDATE User_Profile
+SET location = 'Test Location'
+WHERE user_id = 1;
+
+SELECT user_id, location
+FROM User_Profile
+WHERE user_id = 1;
+
+ROLLBACK;
+
+
+-- TEST 8: TEST DUPLICATE PROFILE FOR THE SAME USER
+-- EXPECTED RESULT: UNIQUE CONSTRAINT ERROR
+-- User ID 1 already has a profile
+
+INSERT INTO User_Profile (user_id)
+VALUES (1);
+
+
+-- TEST 9: TEST PROFILE WITH A NON-EXISTENT USER ID
+-- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
+
+INSERT INTO User_Profile (user_id)
+VALUES (999999);
+
+
+-- TEST 10: TEST DUPLICATE USER EMAIL
+-- EXPECTED RESULT: UNIQUE CONSTRAINT ERROR
+-- This email already belongs to an existing user
+
+INSERT INTO Users (full_name, email, password_hash)
+VALUES ('Test User', 'aarav@example.com', 'demo_hash_test');
+
+
+-- ------------------------------------------------------------
+-- 3. STORED PROCEDURE TESTING
+-- ------------------------------------------------------------
+
+-- ==========================================
+-- USERS & USER PROFILES: PROCEDURE TESTS
+-- ==========================================
+
+-- TEST: Retrieve a user's profile
+CALL GetUserProfile(1);
+
+
+-- TEST: Update profile contact details
+CALL UpdateUserProfileContact(1, '9876501234', 'Jaipur');
+
+SELECT user_id, phone_number, location
+FROM User_Profile
+WHERE user_id = 1;
+
+
+-- ------------------------------------------------------------
+-- 4. TRIGGER TESTING
+-- ------------------------------------------------------------
+
+-- TEST: Trigger rejects invalid height
+-- EXPECTED: Error: Height must be greater than zero
+-- Use an existing user who does not have a profile yet.
+
+INSERT INTO User_Profile (user_id, height_cm)
+VALUES (4, 0);
+
+
+
+
+-- ############################################################
+-- MEMBER 2: EMERGENCY CONTACTS & MEDICAL RECORDS
+-- ############################################################
+
+
+-- ------------------------------------------------------------
+-- 1. TABLE STRUCTURE, DISPLAY AND FILTERING TESTS
+-- ------------------------------------------------------------
+
+-- ==========================================
+-- EMERGENCY CONTACTS & MEDICAL RECORDS
+-- ==========================================
+
+
+-- TEST 1: CHECK ALL TABLES
+
+SHOW TABLES;
+
+
+-- TEST 2: CHECK TABLE STRUCTURES
+
+DESCRIBE Emergency_Contacts;
+
+DESCRIBE Medical_Records;
+
+
+-- TEST 3: DISPLAY ALL EMERGENCY CONTACTS
+
+SELECT *
+FROM Emergency_Contacts;
+
+
+-- TEST 4: DISPLAY ALL MEDICAL RECORDS
+
+SELECT *
+FROM Medical_Records;
+
+
+-- TEST 5: FILTER MEDICAL RECORDS BY USER
+
+SELECT *
+FROM Medical_Records
+WHERE user_id = 1;
+
+
+-- TEST 6: FILTER MEDICAL RECORDS BY TYPE
+
+SELECT *
+FROM Medical_Records
+WHERE record_type = 'Blood Test';
+
+
+-- ------------------------------------------------------------
+-- 2. JOIN TESTING
+-- ------------------------------------------------------------
+
+-- TEST 7: JOIN USERS WITH EMERGENCY CONTACTS
+
+SELECT
+    U.user_id,
+    U.full_name,
+    E.contact_name,
+    E.phone_number,
+    E.relationship
+FROM Users U
+JOIN Emergency_Contacts E
+    ON U.user_id = E.user_id;
+
+
+-- TEST 8: JOIN USERS WITH MEDICAL RECORDS
+
+SELECT
+    U.user_id,
+    U.full_name,
+    M.record_type,
+    M.doctor_name,
+    M.record_date,
+    M.notes
+FROM Users U
+JOIN Medical_Records M
+    ON U.user_id = M.user_id;
+
+
+-- ------------------------------------------------------------
+-- 3. UPDATE AND CONSTRAINT TESTS
+-- ------------------------------------------------------------
+
+-- TEST 9: TEST MEDICAL RECORD UPDATE SAFELY
+
+START TRANSACTION;
+
+UPDATE Medical_Records
+SET notes = 'Testing update'
+WHERE record_id = 1;
+
+SELECT *
+FROM Medical_Records
+WHERE record_id = 1;
+
+ROLLBACK;
+
+
+-- TEST 10: TEST INVALID USER ID
+-- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
+
+INSERT INTO Emergency_Contacts
+(user_id, contact_name, phone_number, relationship)
+VALUES
+(999999, 'Test Contact', '9876543210', 'Friend');
+
+
+-- ------------------------------------------------------------
+-- 4. STORED PROCEDURE AND FUNCTION TESTING
+-- ------------------------------------------------------------
+
+-- ==========================================
+-- PROCEDURES AND FUNCTIONS TESTING
+-- ==========================================
+
+
+-- TEST 11: TEST STORED PROCEDURE
+-- Get medical records of a particular user
+
+CALL GetUserMedicalRecords(1);
+
+
+-- TEST 12: TEST STORED FUNCTION
+-- Count medical records of a particular user
+
+SELECT CountUserMedicalRecords(1)
+AS total_medical_records;
+
+
+-- ------------------------------------------------------------
+-- 5. TRIGGER TESTING
+-- ------------------------------------------------------------
+
+-- ==========================================
+-- TRIGGER TESTING
+-- ==========================================
+
+
+-- TEST 13: TEST INVALID MEDICAL RECORD DATE
+-- EXPECTED RESULT: TRIGGER ERROR
+-- Medical record date cannot be in the future
+
+INSERT INTO Medical_Records
+(user_id, record_type, doctor_name, record_date)
+VALUES
+(1, 'Future Test', 'Dr. Test', '2030-01-01');
+
+
+-- TEST 14: TEST VALID MEDICAL RECORD DATE
+
+INSERT INTO Medical_Records
+(user_id, record_type, doctor_name, record_date)
+VALUES
+(1, 'Valid Test', 'Dr. Test', '2026-11-30');
+
+
+-- ------------------------------------------------------------
+-- 6. VERIFICATION QUERIES
+-- ------------------------------------------------------------
+
+-- ==========================================
+-- VERIFICATION QUERIES
+-- ==========================================
+
+
+-- VERIFY STORED PROCEDURE
+
+SHOW PROCEDURE STATUS
+WHERE Db = 'MediLink';
+
+
+-- VERIFY STORED FUNCTION
+
+SHOW FUNCTION STATUS
+WHERE Db = 'MediLink';
+
+
+-- VERIFY TRIGGER
+
+SHOW TRIGGERS FROM MediLink;
+
+
+
+
+-- ############################################################
+-- MEMBER 3: MEDICAL DOCUMENTS & APPOINTMENTS
+-- ############################################################
+
+
+-- ------------------------------------------------------------
+-- 1. TABLE STRUCTURE, DISPLAY AND FILTERING TESTS
+-- ------------------------------------------------------------
+
 -- ==========================================
 -- MEDICAL DOCUMENTS & APPOINTMENTS
 -- ==========================================
@@ -35,6 +369,10 @@ FROM Appointments
 WHERE appointment_date = '2026-12-10';
 
 
+-- ------------------------------------------------------------
+-- 2. JOIN TESTING
+-- ------------------------------------------------------------
+
 -- TEST 7: JOIN USERS WITH APPOINTMENTS
 SELECT
     U.user_id,
@@ -49,6 +387,10 @@ FROM Users U
 JOIN Appointments A
     ON U.user_id = A.user_id;
 
+
+-- ------------------------------------------------------------
+-- 3. UPDATE AND CONSTRAINT TESTS
+-- ------------------------------------------------------------
 
 -- TEST 8: TEST APPOINTMENT STATUS UPDATE SAFELY
 START TRANSACTION;
@@ -86,6 +428,11 @@ INSERT INTO Appointments
 VALUES
 (999999, 'Dr. Test', 'Testing',
  '2026-12-15', '10:00:00', 'Online', 'Scheduled');
+
+
+-- ------------------------------------------------------------
+-- 4. STORED PROCEDURE TESTING
+-- ------------------------------------------------------------
 
 -- ==========================================
 -- PROCEDURES AND TRIGGERS TESTING
@@ -148,6 +495,10 @@ CALL CancelAppointment(1);
 -- An error should be generated because
 -- only scheduled appointments can be cancelled.
 
+
+-- ------------------------------------------------------------
+-- 5. TRIGGER TESTING
+-- ------------------------------------------------------------
 
 -- ==========================================
 -- 3. TESTING TRIGGER:
@@ -217,6 +568,10 @@ WHERE appointment_id = 1;
 -- 'Invalid appointment status'.
 
 
+-- ------------------------------------------------------------
+-- 6. VERIFICATION QUERIES
+-- ------------------------------------------------------------
+
 -- ==========================================
 -- 5. VERIFICATION QUERIES
 -- ==========================================
@@ -231,6 +586,16 @@ WHERE Db = 'MediLink';
 SHOW TRIGGERS FROM MediLink;
 
 
+
+
+-- ############################################################
+-- MEMBER 4: MEDICATIONS, MEDICATION DOSES & INSURANCE POLICIES
+-- ############################################################
+
+
+-- ------------------------------------------------------------
+-- 1. TABLE STRUCTURE, DISPLAY AND FILTERING TESTS
+-- ------------------------------------------------------------
 
 -- ==========================================
 -- MEDICATIONS, MEDICATION DOSES & INSURANCE
@@ -274,6 +639,10 @@ FROM Insurance_Policies
 WHERE provider_name = 'Star Health';
 
 
+-- ------------------------------------------------------------
+-- 2. JOIN TESTING
+-- ------------------------------------------------------------
+
 -- TEST 8: JOIN MEDICATIONS WITH MEDICATION DOSES
 SELECT
     M.medication_id,
@@ -297,6 +666,10 @@ FROM Users U
 JOIN Insurance_Policies I
     ON U.user_id = I.user_id;
 
+
+-- ------------------------------------------------------------
+-- 3. UPDATE AND CONSTRAINT TESTS
+-- ------------------------------------------------------------
 
 -- TEST 10: TEST MEDICATION UPDATE SAFELY
 START TRANSACTION;
@@ -330,267 +703,3 @@ INSERT INTO Insurance_Policies
 VALUES
 (999999, 'Test Insurance', 'Test Plan', 100000,
  'Test User', 'TEST999', 0, 100000);
-
-
--- ==========================================
--- USERS & USER PROFILES
--- ==========================================
-
-USE MediLink;
-
--- TEST 1: CHECK ALL TABLES
-SHOW TABLES;
-
-
--- TEST 2: CHECK TABLE STRUCTURES
-DESCRIBE Users;
-DESCRIBE User_Profile;
-
-
--- TEST 3: DISPLAY ALL USERS
-SELECT *
-FROM Users;
-
-
--- TEST 4: DISPLAY ALL USER PROFILES
-SELECT *
-FROM User_Profile;
-
-
--- TEST 5: JOIN USERS WITH THEIR PROFILES
-SELECT
-    U.user_id,
-    U.full_name,
-    U.email,
-    P.date_of_birth,
-    P.gender,
-    P.phone_number,
-    P.blood_group
-FROM Users U
-JOIN User_Profile P
-    ON U.user_id = P.user_id;
-
-
--- TEST 6: CHECK THAT EACH USER HAS ONLY ONE PROFILE
-SELECT
-    user_id,
-    COUNT(*) AS profile_count
-FROM User_Profile
-GROUP BY user_id;
-
-
--- TEST 7: TEST PROFILE UPDATE SAFELY
-START TRANSACTION;
-
-UPDATE User_Profile
-SET location = 'Test Location'
-WHERE user_id = 1;
-
-SELECT user_id, location
-FROM User_Profile
-WHERE user_id = 1;
-
-ROLLBACK;
-
-
--- TEST 8: TEST DUPLICATE PROFILE FOR THE SAME USER
--- EXPECTED RESULT: UNIQUE CONSTRAINT ERROR
--- User ID 1 already has a profile
-
-INSERT INTO User_Profile (user_id)
-VALUES (1);
-
-
--- TEST 9: TEST PROFILE WITH A NON-EXISTENT USER ID
--- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
-
-INSERT INTO User_Profile (user_id)
-VALUES (999999);
-
-
--- TEST 10: TEST DUPLICATE USER EMAIL
--- EXPECTED RESULT: UNIQUE CONSTRAINT ERROR
--- This email already belongs to an existing user
-
-INSERT INTO Users (full_name, email, password_hash)
-VALUES ('Test User', 'aarav@example.com', 'demo_hash_test');
-
--- ==========================================
--- USERS & USER PROFILES: PROCEDURE TESTS
--- ==========================================
-
--- TEST: Retrieve a user's profile
-CALL GetUserProfile(1);
-
-
--- TEST: Update profile contact details
-CALL UpdateUserProfileContact(1, '9876501234', 'Jaipur');
-
-SELECT user_id, phone_number, location
-FROM User_Profile
-WHERE user_id = 1;
-
-
--- TEST: Trigger rejects invalid height
--- EXPECTED: Error: Height must be greater than zero
--- Use an existing user who does not have a profile yet.
-
-INSERT INTO User_Profile (user_id, height_cm)
-VALUES (4, 0);
-
-
--- ==========================================
--- EMERGENCY CONTACTS & MEDICAL RECORDS
--- ==========================================
-
-
--- TEST 1: CHECK ALL TABLES
-
-SHOW TABLES;
-
-
--- TEST 2: CHECK TABLE STRUCTURES
-
-DESCRIBE Emergency_Contacts;
-
-DESCRIBE Medical_Records;
-
-
--- TEST 3: DISPLAY ALL EMERGENCY CONTACTS
-
-SELECT *
-FROM Emergency_Contacts;
-
-
--- TEST 4: DISPLAY ALL MEDICAL RECORDS
-
-SELECT *
-FROM Medical_Records;
-
-
--- TEST 5: FILTER MEDICAL RECORDS BY USER
-
-SELECT *
-FROM Medical_Records
-WHERE user_id = 1;
-
-
--- TEST 6: FILTER MEDICAL RECORDS BY TYPE
-
-SELECT *
-FROM Medical_Records
-WHERE record_type = 'Blood Test';
-
-
--- TEST 7: JOIN USERS WITH EMERGENCY CONTACTS
-
-SELECT
-    U.user_id,
-    U.full_name,
-    E.contact_name,
-    E.phone_number,
-    E.relationship
-FROM Users U
-JOIN Emergency_Contacts E
-    ON U.user_id = E.user_id;
-
-
--- TEST 8: JOIN USERS WITH MEDICAL RECORDS
-
-SELECT
-    U.user_id,
-    U.full_name,
-    M.record_type,
-    M.doctor_name,
-    M.record_date,
-    M.notes
-FROM Users U
-JOIN Medical_Records M
-    ON U.user_id = M.user_id;
-
-
--- TEST 9: TEST MEDICAL RECORD UPDATE SAFELY
-
-START TRANSACTION;
-
-UPDATE Medical_Records
-SET notes = 'Testing update'
-WHERE record_id = 1;
-
-SELECT *
-FROM Medical_Records
-WHERE record_id = 1;
-
-ROLLBACK;
-
-
--- TEST 10: TEST INVALID USER ID
--- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
-
-INSERT INTO Emergency_Contacts
-(user_id, contact_name, phone_number, relationship)
-VALUES
-(999999, 'Test Contact', '9876543210', 'Friend');
-
-
--- ==========================================
--- PROCEDURES AND FUNCTIONS TESTING
--- ==========================================
-
-
--- TEST 11: TEST STORED PROCEDURE
--- Get medical records of a particular user
-
-CALL GetUserMedicalRecords(1);
-
-
--- TEST 12: TEST STORED FUNCTION
--- Count medical records of a particular user
-
-SELECT CountUserMedicalRecords(1)
-AS total_medical_records;
-
-
--- ==========================================
--- TRIGGER TESTING
--- ==========================================
-
-
--- TEST 13: TEST INVALID MEDICAL RECORD DATE
--- EXPECTED RESULT: TRIGGER ERROR
--- Medical record date cannot be in the future
-
-INSERT INTO Medical_Records
-(user_id, record_type, doctor_name, record_date)
-VALUES
-(1, 'Future Test', 'Dr. Test', '2030-01-01');
-
-
--- TEST 14: TEST VALID MEDICAL RECORD DATE
-
-INSERT INTO Medical_Records
-(user_id, record_type, doctor_name, record_date)
-VALUES
-(1, 'Valid Test', 'Dr. Test', '2026-11-30');
-
-
--- ==========================================
--- VERIFICATION QUERIES
--- ==========================================
-
-
--- VERIFY STORED PROCEDURE
-
-SHOW PROCEDURE STATUS
-WHERE Db = 'MediLink';
-
-
--- VERIFY STORED FUNCTION
-
-SHOW FUNCTION STATUS
-WHERE Db = 'MediLink';
-
-
--- VERIFY TRIGGER
-
-SHOW TRIGGERS FROM MediLink;
