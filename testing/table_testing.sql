@@ -437,3 +437,160 @@ WHERE user_id = 1;
 
 INSERT INTO User_Profile (user_id, height_cm)
 VALUES (4, 0);
+
+
+-- ==========================================
+-- EMERGENCY CONTACTS & MEDICAL RECORDS
+-- ==========================================
+
+
+-- TEST 1: CHECK ALL TABLES
+
+SHOW TABLES;
+
+
+-- TEST 2: CHECK TABLE STRUCTURES
+
+DESCRIBE Emergency_Contacts;
+
+DESCRIBE Medical_Records;
+
+
+-- TEST 3: DISPLAY ALL EMERGENCY CONTACTS
+
+SELECT *
+FROM Emergency_Contacts;
+
+
+-- TEST 4: DISPLAY ALL MEDICAL RECORDS
+
+SELECT *
+FROM Medical_Records;
+
+
+-- TEST 5: FILTER MEDICAL RECORDS BY USER
+
+SELECT *
+FROM Medical_Records
+WHERE user_id = 1;
+
+
+-- TEST 6: FILTER MEDICAL RECORDS BY TYPE
+
+SELECT *
+FROM Medical_Records
+WHERE record_type = 'Blood Test';
+
+
+-- TEST 7: JOIN USERS WITH EMERGENCY CONTACTS
+
+SELECT
+    U.user_id,
+    U.full_name,
+    E.contact_name,
+    E.phone_number,
+    E.relationship
+FROM Users U
+JOIN Emergency_Contacts E
+    ON U.user_id = E.user_id;
+
+
+-- TEST 8: JOIN USERS WITH MEDICAL RECORDS
+
+SELECT
+    U.user_id,
+    U.full_name,
+    M.record_type,
+    M.doctor_name,
+    M.record_date,
+    M.notes
+FROM Users U
+JOIN Medical_Records M
+    ON U.user_id = M.user_id;
+
+
+-- TEST 9: TEST MEDICAL RECORD UPDATE SAFELY
+
+START TRANSACTION;
+
+UPDATE Medical_Records
+SET notes = 'Testing update'
+WHERE record_id = 1;
+
+SELECT *
+FROM Medical_Records
+WHERE record_id = 1;
+
+ROLLBACK;
+
+
+-- TEST 10: TEST INVALID USER ID
+-- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
+
+INSERT INTO Emergency_Contacts
+(user_id, contact_name, phone_number, relationship)
+VALUES
+(999999, 'Test Contact', '9876543210', 'Friend');
+
+
+-- ==========================================
+-- PROCEDURES AND FUNCTIONS TESTING
+-- ==========================================
+
+
+-- TEST 11: TEST STORED PROCEDURE
+-- Get medical records of a particular user
+
+CALL GetUserMedicalRecords(1);
+
+
+-- TEST 12: TEST STORED FUNCTION
+-- Count medical records of a particular user
+
+SELECT CountUserMedicalRecords(1)
+AS total_medical_records;
+
+
+-- ==========================================
+-- TRIGGER TESTING
+-- ==========================================
+
+
+-- TEST 13: TEST INVALID MEDICAL RECORD DATE
+-- EXPECTED RESULT: TRIGGER ERROR
+-- Medical record date cannot be in the future
+
+INSERT INTO Medical_Records
+(user_id, record_type, doctor_name, record_date)
+VALUES
+(1, 'Future Test', 'Dr. Test', '2030-01-01');
+
+
+-- TEST 14: TEST VALID MEDICAL RECORD DATE
+
+INSERT INTO Medical_Records
+(user_id, record_type, doctor_name, record_date)
+VALUES
+(1, 'Valid Test', 'Dr. Test', '2026-11-30');
+
+
+-- ==========================================
+-- VERIFICATION QUERIES
+-- ==========================================
+
+
+-- VERIFY STORED PROCEDURE
+
+SHOW PROCEDURE STATUS
+WHERE Db = 'MediLink';
+
+
+-- VERIFY STORED FUNCTION
+
+SHOW FUNCTION STATUS
+WHERE Db = 'MediLink';
+
+
+-- VERIFY TRIGGER
+
+SHOW TRIGGERS FROM MediLink;
