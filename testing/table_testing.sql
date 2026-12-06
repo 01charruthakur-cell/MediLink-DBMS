@@ -1,705 +1,871 @@
-
 -- ============================================================
---                 MEDILINK DATABASE TESTING
+-- MEDILINK DATABASE - COMPLETE FINAL SCHEMA
+-- ============================================================
+-- Combined schema from all four project members.
+-- Tables are created first, followed by procedures, function and triggers.
 -- ============================================================
 
-
-
--- ############################################################
--- MEMBER 1: USERS & USER PROFILES
--- ############################################################
-
-
--- ------------------------------------------------------------
--- 1. TABLE STRUCTURE, DISPLAY AND FILTERING TESTS
--- ------------------------------------------------------------
-
--- ==========================================
--- USERS & USER PROFILES
--- ==========================================
-
+CREATE DATABASE IF NOT EXISTS MediLink;
 USE MediLink;
 
--- TEST 1: CHECK ALL TABLES
+-- ============================================================
+-- PART 1: TABLE CREATION
+-- ============================================================
+-- MEMBER 1: USERS AND USER PROFILE
+-- ============================================================
+
+-- Stores account and sign-in information
+CREATE TABLE IF NOT EXISTS Users (
+    user_id INT AUTO_INCREMENT PRIMARY KEY,
+    full_name VARCHAR(100) NOT NULL,
+    email VARCHAR(150) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Stores each user's personal and medical profile
+CREATE TABLE IF NOT EXISTS User_Profile (
+    profile_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL UNIQUE,
+    date_of_birth DATE,
+    gender VARCHAR(20),
+    phone_number VARCHAR(20),
+    location VARCHAR(150),
+    height_cm DECIMAL(5,2),
+    weight_kg DECIMAL(5,2),
+    blood_group VARCHAR(5),
+    allergies TEXT,
+    chronic_conditions TEXT,
+    current_medications TEXT,
+    past_illnesses TEXT,
+    other_notes TEXT,
+
+    CONSTRAINT fk_user_profile_user
+        FOREIGN KEY (user_id)
+        REFERENCES Users(user_id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+);
+
+-- ============================================================
+-- MEMBER 2: EMERGENCY CONTACTS AND MEDICAL RECORDS
+-- ============================================================
+
+-- ==========================================
+-- TABLE 3: EMERGENCY CONTACTS
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS Emergency_Contacts (
+
+    contact_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    contact_name VARCHAR(100) NOT NULL,
+    phone_number VARCHAR(20) NOT NULL,
+    relationship VARCHAR(50),
+    address VARCHAR(255),
+
+    FOREIGN KEY (user_id)
+    REFERENCES Users(user_id)
+    ON DELETE CASCADE
+
+);
+
+
+-- ==========================================
+-- TABLE 4: MEDICAL RECORDS
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS Medical_Records (
+
+    record_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    record_type VARCHAR(50) NOT NULL,
+    doctor_name VARCHAR(100),
+    doctor_phone VARCHAR(20),
+    record_date DATE NOT NULL,
+    notes TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (user_id)
+    REFERENCES Users(user_id)
+    ON DELETE CASCADE
+
+);
+
+-- ============================================================
+-- MEMBER 3: MEDICAL DOCUMENTS AND APPOINTMENTS
+-- ============================================================
+
+-- TABLE 5: MEDICAL_DOCUMENTS
+
+CREATE TABLE IF NOT EXISTS Medical_Documents (
+    document_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    document_name VARCHAR(150) NOT NULL,
+    category VARCHAR(50),
+    file_name VARCHAR(255) NOT NULL,
+    file_type VARCHAR(50),
+    file_path VARCHAR(500) NOT NULL,
+    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_documents_user
+        FOREIGN KEY (user_id)
+        REFERENCES Users(user_id)
+        ON DELETE CASCADE
+);
+
+
+-- TABLE 6: APPOINTMENTS
+
+CREATE TABLE IF NOT EXISTS Appointments (
+    appointment_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    doctor_name VARCHAR(100) NOT NULL,
+    specialist VARCHAR(100),
+    appointment_date DATE NOT NULL,
+    appointment_time TIME NOT NULL,
+    appointment_type VARCHAR(50),
+    status VARCHAR(20) DEFAULT 'Scheduled',
+
+    CONSTRAINT fk_appointments_user
+        FOREIGN KEY (user_id)
+        REFERENCES Users(user_id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT chk_appointment_status
+        CHECK (status IN ('Scheduled', 'Completed', 'Cancelled'))
+);
+
+-- ============================================================
+-- MEMBER 4: MEDICATIONS, MEDICATION DOSES AND INSURANCE POLICIES
+-- ============================================================
+
+-- ==========================================
+-- TABLE 1: MEDICATIONS
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS Medications (
+    medication_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    medicine_name VARCHAR(100) NOT NULL,
+    dosage VARCHAR(50) NOT NULL,
+    reminder_enabled BOOLEAN DEFAULT TRUE,
+
+    CONSTRAINT fk_medications_user
+        FOREIGN KEY (user_id)
+        REFERENCES Users(user_id)
+        ON DELETE CASCADE
+);
+
+-- ==========================================
+-- TABLE 2: MEDICATION DOSES
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS Medication_Doses (
+    dose_id INT AUTO_INCREMENT PRIMARY KEY,
+    medication_id INT NOT NULL,
+    dose_time TIME NOT NULL,
+
+    CONSTRAINT fk_doses_medication
+        FOREIGN KEY (medication_id)
+        REFERENCES Medications(medication_id)
+        ON DELETE CASCADE
+);
+
+-- ==========================================
+-- TABLE 3: INSURANCE POLICIES
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS Insurance_Policies (
+    policy_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    provider_name VARCHAR(100) NOT NULL,
+    plan_name VARCHAR(100),
+    coverage_amount DECIMAL(10,2) NOT NULL,
+    policy_holder VARCHAR(100) NOT NULL,
+    policy_number VARCHAR(50) NOT NULL,
+    start_date DATE,
+    expiry_date DATE,
+    claimed_amount DECIMAL(10,2) DEFAULT 0,
+    available_amount DECIMAL(10,2) NOT NULL,
+
+    CONSTRAINT fk_insurance_user
+        FOREIGN KEY (user_id)
+        REFERENCES Users(user_id)
+        ON DELETE CASCADE,
+
+    CONSTRAINT chk_coverage_amount
+        CHECK (coverage_amount > 0),
+
+    CONSTRAINT chk_claimed_amount
+        CHECK (claimed_amount >= 0),
+
+    CONSTRAINT chk_insurance_dates
+        CHECK (
+            expiry_date IS NULL
+            OR start_date IS NULL
+            OR expiry_date >= start_date
+        )
+);
+
+-- ============================================================
+-- PART 2: STORED PROCEDURES AND FUNCTION
+-- ============================================================
+-- MEMBER 1: USERS AND USER PROFILE
+-- ============================================================
+
+DROP PROCEDURE IF EXISTS GetUserProfile;
+DROP PROCEDURE IF EXISTS UpdateUserProfileContact;
+
+-- ==========================================
+-- STORED PROCEDURE 1: GET USER PROFILE
+-- ==========================================
+
+-- Retrieves a user's account and profile details
+-- using their user_id.
+
+DROP PROCEDURE IF EXISTS GetUserProfile;
+
+DELIMITER //
+
+CREATE PROCEDURE GetUserProfile(IN p_user_id INT)
+BEGIN
+    SELECT
+        U.user_id,
+        U.full_name,
+        U.email,
+        P.date_of_birth,
+        P.gender,
+        P.phone_number,
+        P.location,
+        P.height_cm,
+        P.weight_kg,
+        P.blood_group,
+        P.allergies,
+        P.chronic_conditions,
+        P.current_medications,
+        P.past_illnesses,
+        P.other_notes
+    FROM Users AS U
+    LEFT JOIN User_Profile AS P
+        ON U.user_id = P.user_id
+    WHERE U.user_id = p_user_id;
+END //
+
+DELIMITER ;
+
+
+-- ==========================================
+-- STORED PROCEDURE 2: UPDATE USER PROFILE
+-- ==========================================
+
+-- Updates a user's phone number and location.
+
+DROP PROCEDURE IF EXISTS UpdateUserProfileContact;
+
+DELIMITER //
+
+CREATE PROCEDURE UpdateUserProfileContact(
+    IN p_user_id INT,
+    IN p_phone_number VARCHAR(20),
+    IN p_location VARCHAR(150)
+)
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM User_Profile
+        WHERE user_id = p_user_id
+    ) THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'User profile not found';
+    ELSE
+        UPDATE User_Profile
+        SET phone_number = p_phone_number,
+            location = p_location
+        WHERE user_id = p_user_id;
+    END IF;
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- MEMBER 2: EMERGENCY CONTACTS AND MEDICAL RECORDS
+-- ============================================================
+
+DROP PROCEDURE IF EXISTS GetUserMedicalRecords;
+DROP FUNCTION IF EXISTS CountUserMedicalRecords;
+
+-- ==========================================
+-- STORED PROCEDURE
+-- Get all medical records of a user
+-- ==========================================
+
+DROP PROCEDURE IF EXISTS GetUserMedicalRecords;
+
+DELIMITER //
+
+CREATE PROCEDURE GetUserMedicalRecords(IN p_user_id INT)
+
+BEGIN
+
+    SELECT *
+    FROM Medical_Records
+    WHERE user_id = p_user_id;
+
+END //
+
+DELIMITER ;
+
+
+-- ==========================================
+-- STORED FUNCTION
+-- Count medical records of a user
+-- ==========================================
+
+DROP FUNCTION IF EXISTS CountUserMedicalRecords;
+
+DELIMITER //
+
+CREATE FUNCTION CountUserMedicalRecords(p_user_id INT)
+
+RETURNS INT
+READS SQL DATA
+
+BEGIN
+
+    DECLARE total INT;
+
+    SELECT COUNT(*)
+    INTO total
+    FROM Medical_Records
+    WHERE user_id = p_user_id;
+
+    RETURN total;
+
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- MEMBER 3: MEDICAL DOCUMENTS AND APPOINTMENTS
+-- ============================================================
+
+DROP PROCEDURE IF EXISTS GetUserAppointments;
+DROP PROCEDURE IF EXISTS CancelAppointment;
+
+-- ==========================================
+-- STORED PROCEDURE 1: GET USER APPOINTMENTS
+-- ==========================================
+
+-- This procedure retrieves all appointments
+-- associated with a particular user_id.
+-- Results are sorted by appointment date and time.
+
+DELIMITER //
+
+CREATE PROCEDURE GetUserAppointments(IN p_user_id INT)
+BEGIN
+
+    -- Fetch appointment details for the given user
+    SELECT 
+        appointment_id,
+        doctor_name,
+        specialist,
+        appointment_date,
+        appointment_time,
+        appointment_type,
+        status
+
+    FROM Appointments
+
+    -- Filter appointments belonging to the user
+    WHERE user_id = p_user_id
+
+    -- Arrange appointments chronologically
+    ORDER BY appointment_date, appointment_time;
+
+END //
+
+DELIMITER ;
+
+-- ==========================================
+-- STORED PROCEDURE 2: CANCEL APPOINTMENT
+-- ==========================================
+
+-- This procedure cancels an appointment
+-- using its appointment_id.
+-- It allows cancellation only if the appointment
+-- is currently in 'Scheduled' status.
+
+DELIMITER //
+
+CREATE PROCEDURE CancelAppointment(IN p_appointment_id INT)
+BEGIN
+
+    -- Variable to store the current appointment status
+    DECLARE v_status VARCHAR(20) DEFAULT NULL;
+
+    -- Retrieve the status of the specified appointment
+    SELECT status
+    INTO v_status
+    FROM Appointments
+    WHERE appointment_id = p_appointment_id;
+
+    -- Check whether the appointment exists
+    IF v_status IS NULL THEN
+
+        -- Raise an error if the appointment is not found
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Appointment not found';
+
+    -- Check whether the appointment is eligible for cancellation
+    ELSEIF v_status <> 'Scheduled' THEN
+
+        -- Reject cancellation of completed or already cancelled appointments
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Only scheduled appointments can be cancelled';
+
+    ELSE
+
+        -- Update the appointment status to Cancelled
+        UPDATE Appointments
+        SET status = 'Cancelled'
+        WHERE appointment_id = p_appointment_id;
+
+    END IF;
+
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- MEMBER 4: MEDICATIONS, MEDICATION DOSES AND INSURANCE POLICIES
+-- ============================================================
+
+DROP PROCEDURE IF EXISTS GetUserMedications;
+DROP PROCEDURE IF EXISTS GetMedicationDoses;
+DROP PROCEDURE IF EXISTS GetUserInsurance;
+DROP PROCEDURE IF EXISTS UpdateInsuranceClaim;
+DROP PROCEDURE IF EXISTS CheckExpiringPolicies;
+
+-- ==========================================
+-- PROCEDURE 1: GET USER MEDICATIONS
+-- ==========================================
+
+DELIMITER //
+
+CREATE PROCEDURE GetUserMedications(IN p_user_id INT)
+BEGIN
+    SELECT
+        medication_id,
+        medicine_name,
+        dosage,
+        reminder_enabled
+    FROM Medications
+    WHERE user_id = p_user_id
+    ORDER BY medication_id;
+END //
+
+DELIMITER ;
+
+-- ==========================================
+-- PROCEDURE 2: GET MEDICATION DOSES
+-- ==========================================
+
+DELIMITER //
+
+CREATE PROCEDURE GetMedicationDoses(IN p_medication_id INT)
+BEGIN
+    SELECT
+        dose_id,
+        medication_id,
+        dose_time
+    FROM Medication_Doses
+    WHERE medication_id = p_medication_id
+    ORDER BY dose_time;
+END //
+
+DELIMITER ;
+
+-- ==========================================
+-- PROCEDURE 3: GET USER INSURANCE
+-- ==========================================
+
+DELIMITER //
+
+CREATE PROCEDURE GetUserInsurance(IN p_user_id INT)
+BEGIN
+    SELECT
+        policy_id,
+        provider_name,
+        plan_name,
+        coverage_amount,
+        policy_holder,
+        policy_number,
+        start_date,
+        expiry_date,
+        claimed_amount,
+        available_amount
+    FROM Insurance_Policies
+    WHERE user_id = p_user_id
+    ORDER BY expiry_date;
+END //
+
+DELIMITER ;
+
+-- ==========================================
+-- PROCEDURE 4: UPDATE INSURANCE CLAIM
+-- Includes exception handling
+-- ==========================================
+
+DELIMITER //
+
+CREATE PROCEDURE UpdateInsuranceClaim(
+    IN p_policy_id INT,
+    IN p_claim_amount DECIMAL(10,2)
+)
+BEGIN
+    DECLARE v_available_amount DECIMAL(10,2) DEFAULT NULL;
+    DECLARE v_policy_exists INT DEFAULT 0;
+    DECLARE v_error_message VARCHAR(255);
+
+    -- Handles SQL errors and displays the error message
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        GET DIAGNOSTICS CONDITION 1
+            v_error_message = MESSAGE_TEXT;
+        SELECT v_error_message AS Error_Message;
+    END;
+
+    IF p_claim_amount IS NULL OR p_claim_amount <= 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Claim amount must be greater than zero';
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_policy_exists
+    FROM Insurance_Policies
+    WHERE policy_id = p_policy_id;
+
+    IF v_policy_exists = 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Insurance policy not found';
+    END IF;
+
+    SELECT available_amount
+    INTO v_available_amount
+    FROM Insurance_Policies
+    WHERE policy_id = p_policy_id;
+
+    IF p_claim_amount > v_available_amount THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Claim exceeds available insurance amount';
+    ELSE
+        UPDATE Insurance_Policies
+        SET claimed_amount = claimed_amount + p_claim_amount,
+            available_amount = available_amount - p_claim_amount
+        WHERE policy_id = p_policy_id;
+
+        SELECT 'Insurance claim updated successfully' AS Message;
+    END IF;
+END //
+
+DELIMITER ;
+
+-- ==========================================
+-- PROCEDURE 5: CHECK POLICIES EXPIRING SOON
+-- Uses a cursor to find policies expiring
+-- within the next 30 days.
+-- ==========================================
+
+DELIMITER //
+
+CREATE PROCEDURE CheckExpiringPolicies()
+BEGIN
+    DECLARE v_done INT DEFAULT FALSE;
+    DECLARE v_policy_id INT;
+    DECLARE v_policy_number VARCHAR(50);
+    DECLARE v_expiry_date DATE;
+
+    DECLARE policy_cursor CURSOR FOR
+        SELECT policy_id, policy_number, expiry_date
+        FROM Insurance_Policies
+        WHERE expiry_date BETWEEN CURDATE()
+          AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+        ORDER BY expiry_date;
+
+    DECLARE CONTINUE HANDLER FOR NOT FOUND
+        SET v_done = TRUE;
+
+    OPEN policy_cursor;
+
+    policy_loop: LOOP
+        FETCH policy_cursor
+        INTO v_policy_id, v_policy_number, v_expiry_date;
+
+        IF v_done = TRUE THEN
+            LEAVE policy_loop;
+        END IF;
+
+        SELECT
+            v_policy_id AS policy_id,
+            v_policy_number AS policy_number,
+            v_expiry_date AS expiry_date;
+    END LOOP;
+
+    CLOSE policy_cursor;
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- PART 3: TRIGGERS
+-- ============================================================
+-- MEMBER 1: USERS AND USER PROFILE
+-- ============================================================
+
+DROP TRIGGER IF EXISTS ValidateUserProfile;
+
+-- ==========================================
+-- TRIGGER: VALIDATE USER PROFILE
+-- ==========================================
+
+-- Rejects a profile with invalid height, weight
+-- or blood group when a profile is inserted.
+
+DROP TRIGGER IF EXISTS ValidateUserProfile;
+
+DELIMITER //
+
+CREATE TRIGGER ValidateUserProfile
+BEFORE INSERT ON User_Profile
+FOR EACH ROW
+BEGIN
+    IF NEW.height_cm IS NOT NULL AND NEW.height_cm <= 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Height must be greater than zero';
+    END IF;
+
+    IF NEW.weight_kg IS NOT NULL AND NEW.weight_kg <= 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Weight must be greater than zero';
+    END IF;
+
+    IF NEW.blood_group IS NOT NULL
+       AND NEW.blood_group NOT IN
+           ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-') THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Invalid blood group';
+    END IF;
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- MEMBER 2: EMERGENCY CONTACTS AND MEDICAL RECORDS
+-- ============================================================
+
+DROP TRIGGER IF EXISTS ValidateMedicalRecordDate;
+
+-- ==========================================
+-- TRIGGER
+-- Prevent future medical record dates
+-- ==========================================
+
+DROP TRIGGER IF EXISTS ValidateMedicalRecordDate;
+
+DELIMITER //
+
+CREATE TRIGGER ValidateMedicalRecordDate
+
+BEFORE INSERT ON Medical_Records
+FOR EACH ROW
+
+BEGIN
+
+    IF NEW.record_date > CURDATE() THEN
+
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Medical record date cannot be in the future';
+
+    END IF;
+
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- MEMBER 3: MEDICAL DOCUMENTS AND APPOINTMENTS
+-- ============================================================
+
+DROP TRIGGER IF EXISTS ValidateAppointmentDate;
+DROP TRIGGER IF EXISTS ValidateAppointmentStatus;
+
+-- ==========================================
+-- TRIGGER 1: VALIDATE APPOINTMENT DATE
+-- ==========================================
+
+-- This trigger executes automatically before
+-- a new appointment is inserted into the table.
+-- It prevents scheduled appointments from being
+-- booked for a date or time in the past.
+-- Completed and cancelled historical appointments
+-- are allowed.
+
+DELIMITER //
+
+CREATE TRIGGER ValidateAppointmentDate
+BEFORE INSERT ON Appointments
+FOR EACH ROW
+BEGIN
+
+    -- Validate the date and time only for scheduled appointments
+    IF NEW.status = 'Scheduled'
+
+       -- Check if the appointment date is in the past
+       AND (NEW.appointment_date < CURDATE()
+
+            -- If the date is today, check whether the time has passed
+            OR (NEW.appointment_date = CURDATE()
+                AND NEW.appointment_time <= CURTIME())) THEN
+
+        -- Reject the insertion with a custom error
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Scheduled appointments must be in the future';
+
+    END IF;
+
+END //
+
+DELIMITER ;
+
+-- ==========================================
+-- TRIGGER 2: VALIDATE APPOINTMENT STATUS
+-- ==========================================
+
+-- This trigger executes automatically before
+-- an appointment record is updated.
+-- It ensures that the new status is one of the
+-- permitted values: Scheduled, Completed or Cancelled.
+
+DELIMITER //
+
+CREATE TRIGGER ValidateAppointmentStatus
+BEFORE UPDATE ON Appointments
+FOR EACH ROW
+BEGIN
+
+    -- Check whether the updated status is valid
+    IF NEW.status NOT IN ('Scheduled', 'Completed', 'Cancelled') THEN
+
+        -- Reject the update with a custom error
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Invalid appointment status';
+
+    END IF;
+
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- MEMBER 4: MEDICATIONS, MEDICATION DOSES AND INSURANCE POLICIES
+-- ============================================================
+
+DROP TRIGGER IF EXISTS ValidateMedication;
+DROP TRIGGER IF EXISTS ValidateMedicationDose;
+DROP TRIGGER IF EXISTS ValidateInsurancePolicy;
+
+-- ==========================================
+-- TRIGGER 1: VALIDATE MEDICATION
+-- ==========================================
+
+DELIMITER //
+
+CREATE TRIGGER ValidateMedication
+BEFORE INSERT ON Medications
+FOR EACH ROW
+BEGIN
+    IF NEW.medicine_name IS NULL
+       OR TRIM(NEW.medicine_name) = '' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Medicine name cannot be empty';
+    END IF;
+
+    IF NEW.dosage IS NULL
+       OR TRIM(NEW.dosage) = '' THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Dosage cannot be empty';
+    END IF;
+END //
+
+DELIMITER ;
+
+-- ==========================================
+-- TRIGGER 2: VALIDATE MEDICATION DOSE
+-- ==========================================
+
+DELIMITER //
+
+CREATE TRIGGER ValidateMedicationDose
+BEFORE INSERT ON Medication_Doses
+FOR EACH ROW
+BEGIN
+    IF NEW.dose_time IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Dose time cannot be empty';
+    END IF;
+END //
+
+DELIMITER ;
+
+-- ==========================================
+-- TRIGGER 3: VALIDATE INSURANCE POLICY
+-- Validates coverage and dates, sets the
+-- initial claimed and available amounts.
+-- ==========================================
+
+DELIMITER //
+
+CREATE TRIGGER ValidateInsurancePolicy
+BEFORE INSERT ON Insurance_Policies
+FOR EACH ROW
+BEGIN
+    IF NEW.coverage_amount IS NULL
+       OR NEW.coverage_amount <= 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Coverage amount must be greater than zero';
+    END IF;
+
+    IF NEW.start_date IS NOT NULL
+       AND NEW.expiry_date IS NOT NULL
+       AND NEW.expiry_date < NEW.start_date THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Expiry date cannot be before start date';
+    END IF;
+
+    SET NEW.claimed_amount = COALESCE(NEW.claimed_amount, 0);
+
+    IF NEW.claimed_amount < 0
+       OR NEW.claimed_amount > NEW.coverage_amount THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Invalid claimed amount';
+    END IF;
+
+    SET NEW.available_amount =
+        NEW.coverage_amount - NEW.claimed_amount;
+END //
+
+DELIMITER ;
+
+-- ============================================================
+-- PART 4: FINAL VERIFICATION
+-- ============================================================
+
 SHOW TABLES;
 
+SHOW PROCEDURE STATUS WHERE Db = 'MediLink';
 
--- TEST 2: CHECK TABLE STRUCTURES
-DESCRIBE Users;
-DESCRIBE User_Profile;
-
-
--- TEST 3: DISPLAY ALL USERS
-SELECT *
-FROM Users;
-
-
--- TEST 4: DISPLAY ALL USER PROFILES
-SELECT *
-FROM User_Profile;
-
-
--- TEST 5: JOIN USERS WITH THEIR PROFILES
-SELECT
-    U.user_id,
-    U.full_name,
-    U.email,
-    P.date_of_birth,
-    P.gender,
-    P.phone_number,
-    P.blood_group
-FROM Users U
-JOIN User_Profile P
-    ON U.user_id = P.user_id;
-
-
--- TEST 6: CHECK THAT EACH USER HAS ONLY ONE PROFILE
-SELECT
-    user_id,
-    COUNT(*) AS profile_count
-FROM User_Profile
-GROUP BY user_id;
-
-
--- ------------------------------------------------------------
--- 2. UPDATE AND CONSTRAINT TESTS
--- ------------------------------------------------------------
-
--- TEST 7: TEST PROFILE UPDATE SAFELY
-START TRANSACTION;
-
-UPDATE User_Profile
-SET location = 'Test Location'
-WHERE user_id = 1;
-
-SELECT user_id, location
-FROM User_Profile
-WHERE user_id = 1;
-
-ROLLBACK;
-
-
--- TEST 8: TEST DUPLICATE PROFILE FOR THE SAME USER
--- EXPECTED RESULT: UNIQUE CONSTRAINT ERROR
--- User ID 1 already has a profile
-
-INSERT INTO User_Profile (user_id)
-VALUES (1);
-
-
--- TEST 9: TEST PROFILE WITH A NON-EXISTENT USER ID
--- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
-
-INSERT INTO User_Profile (user_id)
-VALUES (999999);
-
-
--- TEST 10: TEST DUPLICATE USER EMAIL
--- EXPECTED RESULT: UNIQUE CONSTRAINT ERROR
--- This email already belongs to an existing user
-
-INSERT INTO Users (full_name, email, password_hash)
-VALUES ('Test User', 'aarav@example.com', 'demo_hash_test');
-
-
--- ------------------------------------------------------------
--- 3. STORED PROCEDURE TESTING
--- ------------------------------------------------------------
-
--- ==========================================
--- USERS & USER PROFILES: PROCEDURE TESTS
--- ==========================================
-
--- TEST: Retrieve a user's profile
-CALL GetUserProfile(1);
-
-
--- TEST: Update profile contact details
-CALL UpdateUserProfileContact(1, '9876501234', 'Jaipur');
-
-SELECT user_id, phone_number, location
-FROM User_Profile
-WHERE user_id = 1;
-
-
--- ------------------------------------------------------------
--- 4. TRIGGER TESTING
--- ------------------------------------------------------------
-
--- TEST: Trigger rejects invalid height
--- EXPECTED: Error: Height must be greater than zero
--- Use an existing user who does not have a profile yet.
-
-INSERT INTO User_Profile (user_id, height_cm)
-VALUES (4, 0);
-
-
-
-
--- ############################################################
--- MEMBER 2: EMERGENCY CONTACTS & MEDICAL RECORDS
--- ############################################################
-
-
--- ------------------------------------------------------------
--- 1. TABLE STRUCTURE, DISPLAY AND FILTERING TESTS
--- ------------------------------------------------------------
-
--- ==========================================
--- EMERGENCY CONTACTS & MEDICAL RECORDS
--- ==========================================
-
-
--- TEST 1: CHECK ALL TABLES
-
-SHOW TABLES;
-
-
--- TEST 2: CHECK TABLE STRUCTURES
-
-DESCRIBE Emergency_Contacts;
-
-DESCRIBE Medical_Records;
-
-
--- TEST 3: DISPLAY ALL EMERGENCY CONTACTS
-
-SELECT *
-FROM Emergency_Contacts;
-
-
--- TEST 4: DISPLAY ALL MEDICAL RECORDS
-
-SELECT *
-FROM Medical_Records;
-
-
--- TEST 5: FILTER MEDICAL RECORDS BY USER
-
-SELECT *
-FROM Medical_Records
-WHERE user_id = 1;
-
-
--- TEST 6: FILTER MEDICAL RECORDS BY TYPE
-
-SELECT *
-FROM Medical_Records
-WHERE record_type = 'Blood Test';
-
-
--- ------------------------------------------------------------
--- 2. JOIN TESTING
--- ------------------------------------------------------------
-
--- TEST 7: JOIN USERS WITH EMERGENCY CONTACTS
-
-SELECT
-    U.user_id,
-    U.full_name,
-    E.contact_name,
-    E.phone_number,
-    E.relationship
-FROM Users U
-JOIN Emergency_Contacts E
-    ON U.user_id = E.user_id;
-
-
--- TEST 8: JOIN USERS WITH MEDICAL RECORDS
-
-SELECT
-    U.user_id,
-    U.full_name,
-    M.record_type,
-    M.doctor_name,
-    M.record_date,
-    M.notes
-FROM Users U
-JOIN Medical_Records M
-    ON U.user_id = M.user_id;
-
-
--- ------------------------------------------------------------
--- 3. UPDATE AND CONSTRAINT TESTS
--- ------------------------------------------------------------
-
--- TEST 9: TEST MEDICAL RECORD UPDATE SAFELY
-
-START TRANSACTION;
-
-UPDATE Medical_Records
-SET notes = 'Testing update'
-WHERE record_id = 1;
-
-SELECT *
-FROM Medical_Records
-WHERE record_id = 1;
-
-ROLLBACK;
-
-
--- TEST 10: TEST INVALID USER ID
--- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
-
-INSERT INTO Emergency_Contacts
-(user_id, contact_name, phone_number, relationship)
-VALUES
-(999999, 'Test Contact', '9876543210', 'Friend');
-
-
--- ------------------------------------------------------------
--- 4. STORED PROCEDURE AND FUNCTION TESTING
--- ------------------------------------------------------------
-
--- ==========================================
--- PROCEDURES AND FUNCTIONS TESTING
--- ==========================================
-
-
--- TEST 11: TEST STORED PROCEDURE
--- Get medical records of a particular user
-
-CALL GetUserMedicalRecords(1);
-
-
--- TEST 12: TEST STORED FUNCTION
--- Count medical records of a particular user
-
-SELECT CountUserMedicalRecords(1)
-AS total_medical_records;
-
-
--- ------------------------------------------------------------
--- 5. TRIGGER TESTING
--- ------------------------------------------------------------
-
--- ==========================================
--- TRIGGER TESTING
--- ==========================================
-
-
--- TEST 13: TEST INVALID MEDICAL RECORD DATE
--- EXPECTED RESULT: TRIGGER ERROR
--- Medical record date cannot be in the future
-
-INSERT INTO Medical_Records
-(user_id, record_type, doctor_name, record_date)
-VALUES
-(1, 'Future Test', 'Dr. Test', '2030-01-01');
-
-
--- TEST 14: TEST VALID MEDICAL RECORD DATE
-
-INSERT INTO Medical_Records
-(user_id, record_type, doctor_name, record_date)
-VALUES
-(1, 'Valid Test', 'Dr. Test', '2026-11-30');
-
-
--- ------------------------------------------------------------
--- 6. VERIFICATION QUERIES
--- ------------------------------------------------------------
-
--- ==========================================
--- VERIFICATION QUERIES
--- ==========================================
-
-
--- VERIFY STORED PROCEDURE
-
-SHOW PROCEDURE STATUS
-WHERE Db = 'MediLink';
-
-
--- VERIFY STORED FUNCTION
-
-SHOW FUNCTION STATUS
-WHERE Db = 'MediLink';
-
-
--- VERIFY TRIGGER
+SHOW FUNCTION STATUS WHERE Db = 'MediLink';
 
 SHOW TRIGGERS FROM MediLink;
-
-
-
-
--- ############################################################
--- MEMBER 3: MEDICAL DOCUMENTS & APPOINTMENTS
--- ############################################################
-
-
--- ------------------------------------------------------------
--- 1. TABLE STRUCTURE, DISPLAY AND FILTERING TESTS
--- ------------------------------------------------------------
-
--- ==========================================
--- MEDICAL DOCUMENTS & APPOINTMENTS
--- ==========================================
-
-
--- TEST 1: CHECK ALL TABLES
-SHOW TABLES;
-
-
--- TEST 2: CHECK TABLE STRUCTURES
-DESCRIBE Medical_Documents;
-DESCRIBE Appointments;
-
-
--- TEST 3: DISPLAY ALL MEDICAL DOCUMENTS
-SELECT *
-FROM Medical_Documents;
-
-
--- TEST 4: DISPLAY ALL APPOINTMENTS
-SELECT *
-FROM Appointments;
-
-
--- TEST 5: FILTER SCHEDULED APPOINTMENTS
-SELECT *
-FROM Appointments
-WHERE status = 'Scheduled';
-
-
--- TEST 6: FILTER APPOINTMENTS BY DATE
-SELECT *
-FROM Appointments
-WHERE appointment_date = '2026-12-10';
-
-
--- ------------------------------------------------------------
--- 2. JOIN TESTING
--- ------------------------------------------------------------
-
--- TEST 7: JOIN USERS WITH APPOINTMENTS
-SELECT
-    U.user_id,
-    U.full_name,
-    A.doctor_name,
-    A.specialist,
-    A.appointment_date,
-    A.appointment_time,
-    A.appointment_type,
-    A.status
-FROM Users U
-JOIN Appointments A
-    ON U.user_id = A.user_id;
-
-
--- ------------------------------------------------------------
--- 3. UPDATE AND CONSTRAINT TESTS
--- ------------------------------------------------------------
-
--- TEST 8: TEST APPOINTMENT STATUS UPDATE SAFELY
-START TRANSACTION;
-
-UPDATE Appointments
-SET status = 'Completed'
-WHERE appointment_id = 1;
-
-SELECT *
-FROM Appointments
-WHERE appointment_id = 1;
-
-ROLLBACK;
-
-
--- TEST 9: TEST INVALID APPOINTMENT STATUS
--- EXPECTED RESULT: CHECK CONSTRAINT ERROR
--- 'Pending' is not an allowed status
-
-INSERT INTO Appointments
-(user_id, doctor_name, specialist, appointment_date,
- appointment_time, appointment_type, status)
-VALUES
-(1, 'Dr. Test', 'Testing',
- '2026-12-15', '10:00:00', 'Online', 'Pending');
-
-
--- TEST 10: TEST INVALID USER ID
--- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
--- User ID 999999 does not exist
-
-INSERT INTO Appointments
-(user_id, doctor_name, specialist, appointment_date,
- appointment_time, appointment_type, status)
-VALUES
-(999999, 'Dr. Test', 'Testing',
- '2026-12-15', '10:00:00', 'Online', 'Scheduled');
-
-
--- ------------------------------------------------------------
--- 4. STORED PROCEDURE TESTING
--- ------------------------------------------------------------
-
--- ==========================================
--- PROCEDURES AND TRIGGERS TESTING
--- ==========================================
-
-USE MediLink;
-
-
--- ==========================================
--- 1. TESTING STORED PROCEDURE:
--- GetUserAppointments
--- ==========================================
-
--- Purpose:
--- To retrieve all appointments belonging
--- to a particular user.
-
--- Test Case 1: Retrieve appointments of user_id 1
-
-CALL GetUserAppointments(1);
-
--- Expected Result:
--- All appointments of user_id 1 should be displayed
--- in chronological order.
-
-
--- ==========================================
--- 2. TESTING STORED PROCEDURE:
--- CancelAppointment
--- ==========================================
-
--- Purpose:
--- To cancel an appointment only if its status
--- is currently 'Scheduled'.
-
--- Test Case 1: Cancel a scheduled appointment
-
--- First, check the current appointment status.
-SELECT appointment_id, status
-FROM Appointments
-WHERE appointment_id = 1;
-
--- Cancel the appointment.
-CALL CancelAppointment(1);
-
--- Verify that the status has changed to Cancelled.
-SELECT appointment_id, status
-FROM Appointments
-WHERE appointment_id = 1;
-
--- Expected Result:
--- The appointment status should become 'Cancelled'.
-
-
--- Test Case 2: Try cancelling the same appointment again.
-
-CALL CancelAppointment(1);
-
--- Expected Result:
--- An error should be generated because
--- only scheduled appointments can be cancelled.
-
-
--- ------------------------------------------------------------
--- 5. TRIGGER TESTING
--- ------------------------------------------------------------
-
--- ==========================================
--- 3. TESTING TRIGGER:
--- ValidateAppointmentDate
--- ==========================================
-
--- Purpose:
--- To prevent insertion of scheduled appointments
--- with past dates or times.
-
--- Test Case 1: Insert a past scheduled appointment.
-
-INSERT INTO Appointments
-(user_id, doctor_name, specialist, appointment_date,
- appointment_time, appointment_type, status)
-VALUES
-(1, 'Dr. Test', 'Cardiologist',
- '2020-01-01', '10:00:00', 'In-person', 'Scheduled');
-
--- Expected Result:
--- The trigger should reject the insertion
--- and display the error:
--- 'Scheduled appointments must be in the future'.
-
-
--- Test Case 2: Insert a future scheduled appointment.
-
-INSERT INTO Appointments
-(user_id, doctor_name, specialist, appointment_date,
- appointment_time, appointment_type, status)
-VALUES
-(1, 'Dr. Test', 'Cardiologist',
- '2027-12-15', '10:00:00', 'In-person', 'Scheduled');
-
--- Expected Result:
--- The appointment should be inserted successfully.
-
-
--- ==========================================
--- 4. TESTING TRIGGER:
--- ValidateAppointmentStatus
--- ==========================================
-
--- Purpose:
--- To ensure that appointment status is updated
--- only to permitted values.
-
--- Test Case 1: Update status with a valid value.
-
-UPDATE Appointments
-SET status = 'Completed'
-WHERE appointment_id = 1;
-
--- Expected Result:
--- The update should execute successfully.
-
-
--- Test Case 2: Update status with an invalid value.
-
-UPDATE Appointments
-SET status = 'Pending'
-WHERE appointment_id = 1;
-
--- Expected Result:
--- The trigger should reject the update
--- and display the error:
--- 'Invalid appointment status'.
-
-
--- ------------------------------------------------------------
--- 6. VERIFICATION QUERIES
--- ------------------------------------------------------------
-
--- ==========================================
--- 5. VERIFICATION QUERIES
--- ==========================================
-
--- Verify stored procedures.
-
-SHOW PROCEDURE STATUS
-WHERE Db = 'MediLink';
-
--- Verify triggers.
-
-SHOW TRIGGERS FROM MediLink;
-
-
-
-
--- ############################################################
--- MEMBER 4: MEDICATIONS, MEDICATION DOSES & INSURANCE POLICIES
--- ############################################################
-
-
--- ------------------------------------------------------------
--- 1. TABLE STRUCTURE, DISPLAY AND FILTERING TESTS
--- ------------------------------------------------------------
-
--- ==========================================
--- MEDICATIONS, MEDICATION DOSES & INSURANCE
--- ==========================================
-
-
--- TEST 1: CHECK ALL TABLES
-SHOW TABLES;
-
-
--- TEST 2: CHECK TABLE STRUCTURES
-DESCRIBE Medications;
-DESCRIBE Medication_Doses;
-DESCRIBE Insurance_Policies;
-
-
--- TEST 3: DISPLAY ALL MEDICATIONS
-SELECT *
-FROM Medications;
-
-
--- TEST 4: DISPLAY ALL MEDICATION DOSES
-SELECT *
-FROM Medication_Doses;
-
-
--- TEST 5: DISPLAY ALL INSURANCE POLICIES
-SELECT *
-FROM Insurance_Policies;
-
-
--- TEST 6: FILTER MEDICATIONS WITH REMINDERS ENABLED
-SELECT *
-FROM Medications
-WHERE reminder_enabled = TRUE;
-
-
--- TEST 7: FILTER INSURANCE POLICIES BY PROVIDER
-SELECT *
-FROM Insurance_Policies
-WHERE provider_name = 'Star Health';
-
-
--- ------------------------------------------------------------
--- 2. JOIN TESTING
--- ------------------------------------------------------------
-
--- TEST 8: JOIN MEDICATIONS WITH MEDICATION DOSES
-SELECT
-    M.medication_id,
-    M.medicine_name,
-    M.dosage,
-    D.dose_time
-FROM Medications M
-JOIN Medication_Doses D
-    ON M.medication_id = D.medication_id;
-
-
--- TEST 9: JOIN USERS WITH INSURANCE POLICIES
-SELECT
-    U.user_id,
-    U.full_name,
-    I.provider_name,
-    I.plan_name,
-    I.policy_number,
-    I.coverage_amount
-FROM Users U
-JOIN Insurance_Policies I
-    ON U.user_id = I.user_id;
-
-
--- ------------------------------------------------------------
--- 3. UPDATE AND CONSTRAINT TESTS
--- ------------------------------------------------------------
-
--- TEST 10: TEST MEDICATION UPDATE SAFELY
-START TRANSACTION;
-
-UPDATE Medications
-SET reminder_enabled = FALSE
-WHERE medication_id = 1;
-
-SELECT *
-FROM Medications
-WHERE medication_id = 1;
-
-ROLLBACK;
-
-
--- TEST 11: TEST INVALID MEDICATION ID
--- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
-
-INSERT INTO Medication_Doses
-(medication_id, dose_time)
-VALUES
-(999999, '10:00:00');
-
-
--- TEST 12: TEST INVALID USER ID
--- EXPECTED RESULT: FOREIGN KEY CONSTRAINT ERROR
-
-INSERT INTO Insurance_Policies
-(user_id, provider_name, plan_name, coverage_amount,
- policy_holder, policy_number, claimed_amount, available_amount)
-VALUES
-(999999, 'Test Insurance', 'Test Plan', 100000,
- 'Test User', 'TEST999', 0, 100000);

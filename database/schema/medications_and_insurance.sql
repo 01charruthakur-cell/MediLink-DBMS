@@ -1,4 +1,3 @@
-# MEDICATIONS, MEDICATION DOSES & INSURANCE POLICIES
 
 USE MediLink;
 
@@ -46,7 +45,7 @@ CREATE TABLE Insurance_Policies (
     policy_number VARCHAR(50),
     start_date DATE,
     expiry_date DATE,
-    claimed_amount DECIMAL(10,2),
+    claimed_amount DECIMAL(10,2) DEFAULT 0,
     available_amount DECIMAL(10,2),
 
     FOREIGN KEY (user_id)
@@ -55,137 +54,60 @@ CREATE TABLE Insurance_Policies (
 
 
 -- ==========================================
--- STORED PROCEDURE 1: GET USER MEDICATIONS
+-- PROCEDURE 1: GET USER MEDICATIONS
 -- ==========================================
-
--- Retrieves all medications belonging to a particular user.
 
 DELIMITER //
 
 CREATE PROCEDURE GetUserMedications(IN p_user_id INT)
 BEGIN
 
-    SELECT
-        medication_id,
-        medicine_name,
-        dosage,
-        reminder_enabled
-
+    SELECT medication_id, medicine_name,
+           dosage, reminder_enabled
     FROM Medications
-
     WHERE user_id = p_user_id
-
     ORDER BY medication_id;
 
 END //
 
-DELIMITER ;
-
 
 -- ==========================================
--- STORED PROCEDURE 2: GET MEDICATION DOSES
+-- PROCEDURE 2: GET MEDICATION DOSES
 -- ==========================================
-
--- Retrieves all dose timings for a particular medication.
-
-DELIMITER //
 
 CREATE PROCEDURE GetMedicationDoses(IN p_medication_id INT)
 BEGIN
 
-    SELECT
-        dose_id,
-        medication_id,
-        dose_time
-
+    SELECT dose_id, medication_id, dose_time
     FROM Medication_Doses
-
     WHERE medication_id = p_medication_id
-
     ORDER BY dose_time;
 
 END //
 
-DELIMITER ;
-
 
 -- ==========================================
--- STORED PROCEDURE 3: DELETE MEDICATION
+-- PROCEDURE 3: GET USER INSURANCE
 -- ==========================================
-
--- Deletes a medication using its medication_id.
--- Its associated doses are deleted automatically
--- only if ON DELETE CASCADE is enabled on the foreign key.
-
-DELIMITER //
-
-CREATE PROCEDURE DeleteMedication(IN p_medication_id INT)
-BEGIN
-
-    -- Check whether the medication exists
-    IF NOT EXISTS (
-        SELECT 1
-        FROM Medications
-        WHERE medication_id = p_medication_id
-    ) THEN
-
-        SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Medication not found';
-
-    ELSE
-
-        DELETE FROM Medications
-        WHERE medication_id = p_medication_id;
-
-    END IF;
-
-END //
-
-DELIMITER ;
-
-
--- ==========================================
--- STORED PROCEDURE 4: GET USER INSURANCE
--- ==========================================
-
--- Retrieves all insurance policies of a particular user.
-
-DELIMITER //
 
 CREATE PROCEDURE GetUserInsurance(IN p_user_id INT)
 BEGIN
 
-    SELECT
-        policy_id,
-        provider_name,
-        plan_name,
-        coverage_amount,
-        policy_holder,
-        policy_number,
-        start_date,
-        expiry_date,
-        claimed_amount,
-        available_amount
-
+    SELECT policy_id, provider_name, plan_name,
+           coverage_amount, policy_holder,
+           policy_number, start_date, expiry_date,
+           claimed_amount, available_amount
     FROM Insurance_Policies
-
     WHERE user_id = p_user_id
-
     ORDER BY expiry_date;
 
 END //
 
-DELIMITER ;
-
 
 -- ==========================================
--- STORED PROCEDURE 5: UPDATE INSURANCE CLAIM
+-- PROCEDURE 4: UPDATE INSURANCE CLAIM
+-- WITH EXCEPTION HANDLING
 -- ==========================================
-
--- Updates the claimed and available amounts
--- for a particular insurance policy.
-
-DELIMITER //
 
 CREATE PROCEDURE UpdateInsuranceClaim(
     IN p_policy_id INT,
@@ -193,57 +115,102 @@ CREATE PROCEDURE UpdateInsuranceClaim(
 )
 BEGIN
 
-    DECLARE v_available_amount DECIMAL(10,2) DEFAULT NULL;
+    DECLARE v_available DECIMAL(10,2);
+    DECLARE v_error VARCHAR(255);
 
-    -- Retrieve the available insurance amount
-    SELECT available_amount
-    INTO v_available_amount
-    FROM Insurance_Policies
-    WHERE policy_id = p_policy_id;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        GET DIAGNOSTICS CONDITION 1
+            v_error = MESSAGE_TEXT;
 
-    -- Check whether policy exists
-    IF v_available_amount IS NULL THEN
+        SELECT v_error AS Error_Message;
+    END;
 
-        SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Insurance policy not found';
-
-    -- Validate claim amount
-    ELSEIF p_claim_amount <= 0 THEN
+    IF p_claim_amount IS NULL OR p_claim_amount <= 0 THEN
 
         SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT = 'Claim amount must be greater than zero';
 
-    -- Check whether sufficient balance is available
-    ELSEIF p_claim_amount > v_available_amount THEN
-
-        SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Claim exceeds available insurance amount';
-
     ELSE
 
-        UPDATE Insurance_Policies
-
-        SET claimed_amount = claimed_amount + p_claim_amount,
-            available_amount = available_amount - p_claim_amount
-
+        SELECT available_amount
+        INTO v_available
+        FROM Insurance_Policies
         WHERE policy_id = p_policy_id;
+
+        IF v_available IS NULL THEN
+
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Insurance policy not found';
+
+        ELSEIF p_claim_amount > v_available THEN
+
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Insufficient insurance balance';
+
+        ELSE
+
+            UPDATE Insurance_Policies
+            SET claimed_amount = COALESCE(claimed_amount, 0)
+                                 + p_claim_amount,
+                available_amount = available_amount
+                                   - p_claim_amount
+            WHERE policy_id = p_policy_id;
+
+            SELECT 'Claim updated successfully' AS Message;
+
+        END IF;
 
     END IF;
 
 END //
 
-DELIMITER ;
+
+-- ==========================================
+-- CURSOR: CHECK EXPIRING INSURANCE POLICIES
+-- ==========================================
+
+CREATE PROCEDURE CheckExpiringPolicies()
+BEGIN
+
+    DECLARE v_policy_id INT;
+    DECLARE v_expiry_date DATE;
+    DECLARE finished INT DEFAULT 0;
+
+    DECLARE policy_cursor CURSOR FOR
+        SELECT policy_id, expiry_date
+        FROM Insurance_Policies
+        WHERE expiry_date BETWEEN CURDATE()
+        AND DATE_ADD(CURDATE(), INTERVAL 30 DAY);
+
+    DECLARE CONTINUE HANDLER FOR NOT FOUND
+        SET finished = 1;
+
+    OPEN policy_cursor;
+
+    read_loop: LOOP
+
+        FETCH policy_cursor
+        INTO v_policy_id, v_expiry_date;
+
+        IF finished = 1 THEN
+            LEAVE read_loop;
+        END IF;
+
+        SELECT v_policy_id AS Policy_ID,
+               v_expiry_date AS Expiry_Date,
+               'Expiring Soon' AS Status;
+
+    END LOOP;
+
+    CLOSE policy_cursor;
+
+END //
 
 
 -- ==========================================
 -- TRIGGER 1: VALIDATE MEDICATION
 -- ==========================================
-
--- Executes before inserting a new medication.
--- Ensures that the medicine name and dosage
--- are not empty.
-
-DELIMITER //
 
 CREATE TRIGGER ValidateMedication
 BEFORE INSERT ON Medications
@@ -268,17 +235,10 @@ BEGIN
 
 END //
 
-DELIMITER ;
-
 
 -- ==========================================
 -- TRIGGER 2: VALIDATE MEDICATION DOSE
 -- ==========================================
-
--- Executes before inserting a medication dose.
--- Ensures that the dose timing is provided.
-
-DELIMITER //
 
 CREATE TRIGGER ValidateMedicationDose
 BEFORE INSERT ON Medication_Doses
@@ -294,43 +254,36 @@ BEGIN
 
 END //
 
-DELIMITER ;
-
 
 -- ==========================================
 -- TRIGGER 3: VALIDATE INSURANCE POLICY
 -- ==========================================
-
--- Executes before inserting an insurance policy.
--- Checks coverage, dates and claim amounts.
-
-DELIMITER //
 
 CREATE TRIGGER ValidateInsurancePolicy
 BEFORE INSERT ON Insurance_Policies
 FOR EACH ROW
 BEGIN
 
-    -- Validate coverage amount
     IF NEW.coverage_amount IS NULL
        OR NEW.coverage_amount <= 0 THEN
 
         SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Coverage amount must be greater than zero';
+        SET MESSAGE_TEXT = 'Coverage must be greater than zero';
 
     END IF;
 
-    -- Validate insurance dates
     IF NEW.start_date IS NOT NULL
        AND NEW.expiry_date IS NOT NULL
        AND NEW.expiry_date < NEW.start_date THEN
 
         SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Expiry date cannot be before start date';
+        SET MESSAGE_TEXT = 'Invalid insurance dates';
 
     END IF;
 
-    -- Validate claimed amount
+    SET NEW.claimed_amount =
+        COALESCE(NEW.claimed_amount, 0);
+
     IF NEW.claimed_amount < 0
        OR NEW.claimed_amount > NEW.coverage_amount THEN
 
@@ -339,9 +292,8 @@ BEGIN
 
     END IF;
 
-    -- Automatically calculate available amount
     SET NEW.available_amount =
-        NEW.coverage_amount - COALESCE(NEW.claimed_amount, 0);
+        NEW.coverage_amount - NEW.claimed_amount;
 
 END //
 
@@ -349,60 +301,27 @@ DELIMITER ;
 
 
 -- ==========================================
--- TRIGGER 4: VALIDATE INSURANCE UPDATE
+-- EXECUTION
 -- ==========================================
 
--- Executes before updating an insurance policy.
--- Prevents invalid claim amounts and dates.
+CALL GetUserMedications(1);
 
-DELIMITER //
+CALL GetMedicationDoses(1);
 
-CREATE TRIGGER ValidateInsuranceUpdate
-BEFORE UPDATE ON Insurance_Policies
-FOR EACH ROW
-BEGIN
+CALL GetUserInsurance(1);
 
-    -- Ensure claimed amount is valid
-    IF NEW.claimed_amount < 0
-       OR NEW.claimed_amount > NEW.coverage_amount THEN
+CALL UpdateInsuranceClaim(1, 500);
 
-        SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Invalid claimed amount';
-
-    END IF;
-
-    -- Ensure available amount is valid
-    IF NEW.available_amount < 0 THEN
-
-        SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Available amount cannot be negative';
-
-    END IF;
-
-    -- Validate insurance dates
-    IF NEW.expiry_date < NEW.start_date THEN
-
-        SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Expiry date cannot be before start date';
-
-    END IF;
-
-END //
-
-DELIMITER ;
+CALL CheckExpiringPolicies();
 
 
 -- ==========================================
--- CHECK TABLES
+-- CHECK PROCEDURES AND TRIGGERS
 -- ==========================================
 
 SHOW TABLES;
 
--- Check stored procedures
 SHOW PROCEDURE STATUS
 WHERE Db = 'MediLink';
 
--- Check triggers
 SHOW TRIGGERS;
-
-

@@ -42,9 +42,7 @@ INSERT INTO Emergency_Contacts
 (user_id, contact_name, phone_number, relationship, address)
 VALUES
 (1, 'Rahul Sharma', '9876543210', 'Brother', 'Mohali'),
-
 (1, 'Priya Sharma', '9876501234', 'Mother', 'Chandigarh'),
-
 (2, 'Aman Verma', '9812345670', 'Father', 'Patiala');
 
 
@@ -135,19 +133,22 @@ VALUES
 -- SAMPLE DATA: INSURANCE POLICIES
 -- ==========================================
 
+-- available_amount is calculated automatically
+-- by the ValidateInsurancePolicy trigger.
+
 INSERT INTO Insurance_Policies
 (user_id, provider_name, plan_name, coverage_amount,
  policy_holder, policy_number, start_date, expiry_date,
- claimed_amount, available_amount)
+ claimed_amount)
 VALUES
 (1, 'Star Health', 'Family Health Plan', 500000,
  'Aarav Sharma', 'SH1001', '2026-01-01', '2026-12-31',
- 50000, 450000),
+ 50000),
 
 (2, 'HDFC ERGO', 'Health Suraksha', 300000,
- 'Priya Verma', 'HE2002', '2026-03-01', '2027-02-28',
- 25000, 275000),
+ 'Diya Patel', 'HE2002', '2026-03-01', '2027-02-28',
+ 25000),
 
 (3, 'ICICI Lombard', 'Complete Health Plan', 400000,
  'Rohan Singh', 'IC3003', '2026-06-01', '2027-05-31',
- 0, 400000);
+ 0);
